@@ -188,6 +188,7 @@ href="https://res.cloudinary.com/e0afbzs7/image/upload/v1792046695/codeexam-favi
             <button class="btn btn-sm btn-brand section-pill" data-section="all">All</button>
           </div>
           <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-sm btn-outline-danger" id="bulkDeleteStudentsBtn" disabled><i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedStudentCount">0</span>)</button>
             <button class="btn btn-sm btn-outline-success" id="exportStudentsExcelBtn"><i class="bi bi-file-earmark-excel me-1"></i>Excel</button>
             <button class="btn btn-sm btn-outline-danger" id="exportStudentsPdfBtn"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</button>
             <button class="btn btn-brand btn-sm" data-bs-toggle="modal" data-bs-target="#studentModal" id="addStudentBtn">
@@ -201,11 +202,11 @@ href="https://res.cloudinary.com/e0afbzs7/image/upload/v1792046695/codeexam-favi
             <table class="table table-striped mb-0 align-middle">
               <thead>
                 <tr>
-                  <th>Roll No.</th><th>Name</th><th>Section</th><th>Email</th><th>Password</th><th class="text-end">Actions</th>
+                  <th><input class="form-check-input" type="checkbox" id="selectAllStudents" aria-label="Select all visible students"></th><th>Roll No.</th><th>Name</th><th>Section</th><th>Email</th><th>Password</th><th class="text-end">Actions</th>
                 </tr>
               </thead>
               <tbody id="studentsTableBody">
-                <tr><td colspan="6" class="text-center text-muted py-4">No students loaded yet.</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">No students loaded yet.</td></tr>
               </tbody>
             </table>
           </div>
@@ -504,6 +505,14 @@ href="https://res.cloudinary.com/e0afbzs7/image/upload/v1792046695/codeexam-favi
         <div class="modal-body">
           <input type="hidden" id="examIdInput" />
           <div id="examFormError" class="alert alert-danger py-2 d-none small"></div>
+          <div class="mb-3">
+            <label class="form-label">Exam Pattern</label>
+            <select class="form-select" id="examPatternInput">
+              <option value="custom">Custom Exam</option>
+              <option value="tcs-nqt">TCS NQT-style Mock Test</option>
+            </select>
+            <div class="form-text">The TCS NQT-style preset creates an MCQ practice exam with suggested sections. Add questions under the relevant topics after creating it. This is a customizable mock pattern, not an official TCS paper.</div>
+          </div>
           <div class="mb-3">
             <label class="form-label">Exam Title</label>
             <input type="text" class="form-control" id="examTitleInput" required />

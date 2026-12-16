@@ -98,6 +98,7 @@ let submissions = [];
 let studentPoints = [];
 let dailyLearningActivity = [];
 let currentSectionFilter = "all";
+const selectedStudentUids = new Set();
 let editingStudentUid = null;
 let editingExamId = null;
 let activeExamForQuestions = null;
@@ -623,12 +624,13 @@ function renderStudentsTable() {
   const tbody = document.getElementById("studentsTableBody");
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">No students in this section yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No students in this section yet.</td></tr>`;
   } else {
     tbody.innerHTML = filtered
       .map(
         (s) => `
         <tr>
+          <td><input class="form-check-input student-select-checkbox" type="checkbox" data-select-student="${s.uid}" ${selectedStudentUids.has(s.uid) ? "checked" : ""} aria-label="Select ${escapeHtmlL(s.name || s.rollNumber)}"></td>
           <td>${s.rollNumber}</td>
           <td>${s.name}</td>
           <td><span class="badge bg-secondary">${s.section}</span></td>
@@ -655,6 +657,10 @@ function renderStudentsTable() {
       )
       .join("");
 
+    tbody.querySelectorAll("[data-select-student]").forEach((checkbox) => checkbox.addEventListener("change", () => {
+      checkbox.checked ? selectedStudentUids.add(checkbox.dataset.selectStudent) : selectedStudentUids.delete(checkbox.dataset.selectStudent);
+      updateBulkStudentControls();
+    }));
     tbody.querySelectorAll("[data-edit]").forEach((btn) => btn.addEventListener("click", () => openEditStudent(btn.dataset.edit)));
     tbody.querySelectorAll("[data-delete]").forEach((btn) => btn.addEventListener("click", () => handleDeleteStudent(btn.dataset.delete)));
     tbody.querySelectorAll("[data-reveal-password]").forEach((btn) =>
@@ -675,6 +681,7 @@ function renderStudentsTable() {
   }
 
   wireStudentExportButtons(filtered);
+  updateBulkStudentControls();
 }
 
 function wireStudentExportButtons(filtered) {
@@ -810,6 +817,53 @@ function openEditStudent(uid) {
   new bootstrap.Modal(document.getElementById("studentModal")).show();
 }
 
+function getVisibleStudents() {
+  return currentSectionFilter === "all" ? students : students.filter((s) => s.section === currentSectionFilter);
+}
+
+function updateBulkStudentControls() {
+  const visible = getVisibleStudents();
+  const selectedVisible = visible.filter((s) => selectedStudentUids.has(s.uid)).length;
+  const count = document.getElementById("selectedStudentCount");
+  const deleteBtn = document.getElementById("bulkDeleteStudentsBtn");
+  const selectAll = document.getElementById("selectAllStudents");
+  if (count) count.textContent = String(selectedStudentUids.size);
+  if (deleteBtn) deleteBtn.disabled = selectedStudentUids.size === 0;
+  if (selectAll) {
+    selectAll.checked = visible.length > 0 && selectedVisible === visible.length;
+    selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+  }
+}
+
+document.getElementById("selectAllStudents")?.addEventListener("change", (event) => {
+  getVisibleStudents().forEach((student) => event.target.checked ? selectedStudentUids.add(student.uid) : selectedStudentUids.delete(student.uid));
+  renderStudentsTable();
+  updateBulkStudentControls();
+});
+
+document.getElementById("bulkDeleteStudentsBtn")?.addEventListener("click", async () => {
+  const targets = students.filter((student) => selectedStudentUids.has(student.uid));
+  if (!targets.length) return;
+  const confirmed = confirm(`Permanently delete ${targets.length} selected student profile(s) from Firestore? Their Firebase Authentication login accounts will NOT be deleted by this browser-only action.`);
+  if (!confirmed) return;
+  const button = document.getElementById("bulkDeleteStudentsBtn");
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Deleting...';
+  const results = await Promise.allSettled(targets.map((student) => deleteStudentProfile(student.uid)));
+  const deleted = new Set();
+  results.forEach((result, index) => { if (result.status === "fulfilled") deleted.add(targets[index].uid); });
+  students = students.filter((student) => !deleted.has(student.uid));
+  deleted.forEach((uid) => selectedStudentUids.delete(uid));
+  renderStudentsTable();
+  renderAnalytics();
+  updateBulkStudentControls();
+  button.innerHTML = '<i class="bi bi-trash me-1"></i>Delete Selected (<span id="selectedStudentCount">0</span>)';
+  if (results.some((result) => result.status === "rejected")) {
+    const failed = results.length - deleted.size;
+    alert(`${deleted.size} student profile(s) deleted. ${failed} failed. Check Firebase permissions and try again.`);
+  } else alert(`${deleted.size} student profile(s) deleted successfully. Firebase Auth accounts are unchanged.`);
+});
+
 document.getElementById("togglePasswordBtn").addEventListener("click", () => {
   const input = document.getElementById("studentPasswordInput");
   const icon = document.querySelector("#togglePasswordBtn i");
@@ -844,6 +898,7 @@ async function handleDeleteStudent(uid) {
   if (!confirm("Delete this student's profile? This cannot be undone.")) return;
   await deleteStudentProfile(uid);
   students = students.filter((s) => s.uid !== uid);
+  selectedStudentUids.delete(uid);
   renderStudentsTable();
   renderAnalytics();
 }
@@ -1006,6 +1061,7 @@ document.getElementById("createExamBtn").addEventListener("click", () => {
   document.getElementById("examSubmitBtn").textContent = "Create Exam";
   document.getElementById("examFormError").classList.add("d-none");
   document.getElementById("examTypeInput").disabled = false;
+  document.getElementById("examPatternInput").value = "custom";
   document.getElementById("examMaxViolationsInput").value = 3;
   document.getElementById("examActiveInput").checked = true;
   document.getElementById("examShowResultInput").checked = true;
@@ -1018,6 +1074,7 @@ function openEditExam(examId) {
   document.getElementById("examModalTitle").textContent = "Edit Exam";
   document.getElementById("examSubmitBtn").textContent = "Save Changes";
   document.getElementById("examFormError").classList.add("d-none");
+  document.getElementById("examPatternInput").value = exam.examPattern || "custom";
   document.getElementById("examTitleInput").value = exam.title;
   document.getElementById("examDescInput").value = exam.description || "";
   document.getElementById("examTypeInput").value = exam.examType || "mcq";
@@ -1052,6 +1109,15 @@ async function handleDeleteExam(examId) {
   }
 }
 
+document.getElementById("examPatternInput")?.addEventListener("change", (event) => {
+  if (event.target.value !== "tcs-nqt") return;
+  if (!document.getElementById("examTitleInput").value.trim()) document.getElementById("examTitleInput").value = "TCS NQT-Style Mock Test";
+  document.getElementById("examDescInput").value = "TCS NQT-style practice exam. Suggested MCQ topic groups: Numerical Ability, Verbal Ability, Reasoning Ability, Advanced Quantitative and Advanced Reasoning. Add and tag questions by topic when importing or creating questions. Customize duration and marks as required.";
+  document.getElementById("examTypeInput").value = "mcq";
+  document.getElementById("examDurationInput").value = 180;
+  document.getElementById("examMarksInput").value = 100;
+});
+
 document.getElementById("examForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const errorEl = document.getElementById("examFormError");
@@ -1059,6 +1125,7 @@ document.getElementById("examForm").addEventListener("submit", async (e) => {
 
   const data = {
     title: document.getElementById("examTitleInput").value.trim(),
+    examPattern: document.getElementById("examPatternInput").value,
     description: document.getElementById("examDescInput").value.trim(),
     examType: document.getElementById("examTypeInput").value,
     maxViolations: Number(document.getElementById("examMaxViolationsInput").value),
