@@ -26,7 +26,7 @@ import {
   deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-export const SECTIONS = ["IT-A", "IT-B", "IT-C", "AIDS-A", "AIDS-B", "CYS", "AIML","OTHERS"];
+export const SECTIONS = ["IT-A", "IT-B", "IT-C", "AIDS-A", "AIDS-B","A","B","C","D","E","F", "CYS", "AIML","OTHERS"];
 
 /* ============================================================
    STUDENTS
